@@ -296,12 +296,15 @@ ensure_brew_on_macos() {
     warn "failed to download the Homebrew installer"
     return 1
   fi
-  # On a TTY let the installer prompt (it may ask for the sudo password);
-  # without one it must run unattended.
+  # Auto-answer the installer's "Press RETURN/ENTER to continue" prompt: it
+  # reads a single char and aborts on anything but \r/\n, so feed a newline
+  # first and then stream `yes` for any later [y/n] prompts. Piping makes stdin
+  # a pipe, which the installer treats as non-interactive; INTERACTIVE=1 keeps
+  # sudo able to ask for the password on /dev/tty when our stdin was a TTY.
   if [[ -t 0 ]]; then
-    if /bin/bash "$installer"; then rc=0; else rc=$?; fi
+    if { printf '\n'; yes 2>/dev/null || true; } | INTERACTIVE=1 /bin/bash "$installer"; then rc=0; else rc=$?; fi
   else
-    if NONINTERACTIVE=1 /bin/bash "$installer"; then rc=0; else rc=$?; fi
+    if { printf '\n'; yes 2>/dev/null || true; } | NONINTERACTIVE=1 /bin/bash "$installer"; then rc=0; else rc=$?; fi
   fi
   rm -f "$installer"
   if [[ "$rc" -ne 0 ]]; then
