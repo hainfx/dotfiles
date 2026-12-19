@@ -11,7 +11,8 @@ A personal dotfiles repo with a single-file installer. It targets three platform
 `Makefile` is a thin wrapper over `install.sh` — every target except `clean` just calls `./install.sh <step>`. There is no build, lint, or test suite.
 
 ```
-make install        # full flow: timezone + tools + optional + link + tmux-plugins
+make install        # full flow: homebrew (macOS) + timezone + tools + optional + link + tmux-plugins
+make homebrew       # install Homebrew via the official installer (macOS only)
 make timezone       # set system timezone to Asia/Singapore
 make tools          # required tools only (vim tmux fzf curl)
 make optional       # optional tools (git make docker python3 unzip) + upstream Go/bun + nvm with node 24 + tldr via pipx + Karabiner-Elements and Ghostty on macOS

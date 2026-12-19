@@ -2,7 +2,8 @@
 # dotfiles installer
 # Supports Debian/Ubuntu, CentOS/RHEL/Fedora, and macOS.
 # Usage:
-#   ./install.sh              # full flow: timezone + tools + optional + link + vim/tmux plugins
+#   ./install.sh              # full flow: homebrew + timezone + tools + optional + link + vim/tmux plugins
+#   ./install.sh homebrew     # install Homebrew via the official installer (macOS only)
 #   ./install.sh timezone     # set the system timezone only
 #   ./install.sh tools        # install missing required tools (vim/curl + upstream fzf/rg/bat/delta/tmux)
 #   ./install.sh optional     # install missing optional tools only
@@ -268,6 +269,74 @@ rhel_python_pkg() {
   echo python3
 }
 
+# Ensure Homebrew is available on macOS, installing it via the official
+# installer when missing. No-op on Linux.
+# `brew` is not on the default PATH on Apple Silicon (/opt/homebrew/bin), so
+# probe the standard prefixes and load brew's shellenv for the current process.
+ensure_brew_on_macos() {
+  local os prefix installer rc
+  os="$(detect_os)" || return 1
+  [[ "$os" == "macos" ]] || return 0
+
+  if ! command -v brew >/dev/null 2>&1; then
+    for prefix in /opt/homebrew /usr/local; do
+      if [[ -x "$prefix/bin/brew" ]]; then
+        eval "$("$prefix/bin/brew" shellenv)"
+        break
+      fi
+    done
+  fi
+  command -v brew >/dev/null 2>&1 && return 0
+
+  command -v curl >/dev/null 2>&1 || { warn "curl is required to install Homebrew"; return 1; }
+  log "Homebrew not found on macOS; installing it…"
+  installer="$(mktemp "${TMPDIR:-/tmp}/dotfiles-brew-install.XXXXXX")" || return 1
+  if ! curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh -o "$installer"; then
+    rm -f "$installer"
+    warn "failed to download the Homebrew installer"
+    return 1
+  fi
+  # On a TTY let the installer prompt (it may ask for the sudo password);
+  # without one it must run unattended.
+  if [[ -t 0 ]]; then
+    if /bin/bash "$installer"; then rc=0; else rc=$?; fi
+  else
+    if NONINTERACTIVE=1 /bin/bash "$installer"; then rc=0; else rc=$?; fi
+  fi
+  rm -f "$installer"
+  if [[ "$rc" -ne 0 ]]; then
+    warn "Homebrew install failed; install it manually from https://brew.sh"
+    return 1
+  fi
+
+  for prefix in /opt/homebrew /usr/local; do
+    if [[ -x "$prefix/bin/brew" ]]; then
+      eval "$("$prefix/bin/brew" shellenv)"
+      break
+    fi
+  done
+  command -v brew >/dev/null 2>&1 || { warn "Homebrew installed but brew is not on PATH"; return 1; }
+  log "✓ installed Homebrew ($(brew --version 2>/dev/null | head -1))"
+}
+
+# ---------- Step 0: Homebrew (macOS only) ----------
+# Runs before every other step on macOS because the tool installs (fzf/rg/bat/
+# delta/tmux/vim) and the Karabiner/Ghostty casks all go through brew there.
+step_homebrew() {
+  local os
+  os="$(detect_os)" || return 1
+  if [[ "$os" != "macos" ]]; then
+    log "✓ homebrew is macOS-only, skipping"
+    return 0
+  fi
+  if command -v brew >/dev/null 2>&1 || [[ -x /opt/homebrew/bin/brew ]] || [[ -x /usr/local/bin/brew ]]; then
+    ensure_brew_on_macos || return 1
+    log "✓ Homebrew already installed ($(command -v brew))"
+    return 0
+  fi
+  ensure_brew_on_macos
+}
+
 install_pkg() {
   local os="$1" pkg="$2"
   local sudo; sudo="$(sudo_cmd)" || return 1
@@ -295,7 +364,7 @@ install_pkg() {
       fi
       ;;
     macos)
-      command -v brew >/dev/null 2>&1 || { warn "Homebrew not found. Install from https://brew.sh"; return 1; }
+      ensure_brew_on_macos || { warn "Homebrew is required on macOS; install from https://brew.sh"; return 1; }
       # Newer Homebrew prints "Would upgrade ... Do you want to proceed with
       # the installation? [y/n]" when `brew install` hits an already-installed
       # but outdated formula. NONINTERACTIVE=1 does not silence that prompt,
@@ -607,6 +676,10 @@ install_tmux_from_source() {
   # Pull in the build toolchain (gcc, libevent-devel, ncurses-devel, bison,
   # pkg-config, make). Each dep goes through install_pkg individually so a
   # single missing package name on an unusual distro doesn't sink the batch.
+  if [[ "$os" == "macos" ]]; then
+    warn "tmux source build is not supported on macOS; install Homebrew from https://brew.sh"
+    return 1
+  fi
   deps="$(tmux_build_deps "$os")" || { warn "tmux source build: unsupported OS '$os'"; return 1; }
   for dep in $deps; do
     install_pkg "$os" "$dep" || { warn "failed to install tmux build dep: $dep"; return 1; }
@@ -747,6 +820,10 @@ install_vim_from_source() {
 
   local os tag url tmp srcdir dep deps
   os="$(detect_os)" || return 1
+  if [[ "$os" == "macos" ]]; then
+    warn "vim source build is not supported on macOS; install Homebrew from https://brew.sh"
+    return 1
+  fi
   deps="$(vim_build_deps "$os")" || { warn "vim source build: unsupported OS '$os'"; return 1; }
   for dep in $deps; do
     install_pkg "$os" "$dep" || { warn "failed to install vim build dep: $dep"; return 1; }
@@ -1130,7 +1207,7 @@ step_karabiner() {
     log "✓ karabiner-elements already installed (/Applications/Karabiner-Elements.app)"
     return 0
   fi
-  command -v brew >/dev/null 2>&1 || { warn "Homebrew not found. Install from https://brew.sh"; return 1; }
+  ensure_brew_on_macos || { warn "Homebrew is required to install karabiner-elements"; return 1; }
   log "installing karabiner-elements via Homebrew cask…"
   # Same as install_pkg's macOS branch: pipe `yes` to auto-answer Homebrew's upgrade prompt.
   # This cask's pkg installer needs admin rights; sudo reads the password from the terminal.
@@ -1154,7 +1231,7 @@ step_ghostty() {
     log "✓ ghostty already installed (/Applications/Ghostty.app)"
     return 0
   fi
-  command -v brew >/dev/null 2>&1 || { warn "Homebrew not found. Install from https://brew.sh"; return 1; }
+  ensure_brew_on_macos || { warn "Homebrew is required to install ghostty"; return 1; }
   log "installing ghostty via Homebrew cask…"
   { yes 2>/dev/null || true; } | NONINTERACTIVE=1 brew install --cask ghostty || {
     warn "ghostty cask install failed"
@@ -1279,6 +1356,13 @@ link_shell_rc_paths() {
   # remainder gets expanded as live shell text, corrupting the rc files.
   _emit_path_block() {
     cat <<'EOF'
+# Homebrew (macOS): Apple Silicon installs under /opt/homebrew, Intel under /usr/local
+for _brew_prefix in /opt/homebrew /usr/local; do
+  if [ -x "$_brew_prefix/bin/brew" ]; then
+    case ":$PATH:" in *":$_brew_prefix/bin:"*) ;; *) export PATH="$_brew_prefix/bin:$PATH" ;; esac
+  fi
+done
+unset _brew_prefix
 # go: upstream install lives in /usr/local/go; user tools land in $GOPATH/bin
 if [ -d /usr/local/go/bin ]; then
   case ":$PATH:" in *":/usr/local/go/bin:"*) ;; *) export PATH="$PATH:/usr/local/go/bin" ;; esac
@@ -1479,17 +1563,18 @@ step_tmux_plugins() {
 main() {
   local cmd="${1:-all}"
   case "$cmd" in
-    all)          step_timezone; step_tools; step_optional; step_link; step_vim_plugins; step_tmux_plugins ;;
+    all)          step_homebrew || die "failed to install Homebrew"; step_timezone; step_tools; step_optional; step_link; step_vim_plugins; step_tmux_plugins ;;
+    homebrew)     step_homebrew ;;
     timezone)     step_timezone ;;
-    tools)        step_tools ;;
-    optional)     step_optional ;;
+    tools)        step_homebrew || die "failed to install Homebrew"; step_tools ;;
+    optional)     step_homebrew || warn "Homebrew setup failed, continuing"; step_optional ;;
     link)         step_link ;;
     vim-plugins)  step_vim_plugins ;;
     tmux-plugins) step_tmux_plugins ;;
     karabiner)    step_karabiner ;;
     ghostty)      step_ghostty ;;
     -h|--help|help)
-      sed -n '2,13p' "$0"
+      sed -n '2,14p' "$0"
       ;;
     *) die "unknown command: $cmd (see --help)" ;;
   esac

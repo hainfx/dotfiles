@@ -1,10 +1,11 @@
 SHELL := /bin/bash
 
-.PHONY: all install timezone tools optional link vim-plugins tmux-plugins karabiner ghostty clean help
+.PHONY: all install homebrew timezone tools optional link vim-plugins tmux-plugins karabiner ghostty clean help
 
 help:
 	@echo "make all           - alias for 'make install'"
-	@echo "make install       - full setup: timezone + required tools + optional tools + link + vim/tmux plugins"
+	@echo "make install       - full setup: homebrew (macOS) + timezone + required tools + optional tools + link + vim/tmux plugins"
+	@echo "make homebrew      - install Homebrew via the official installer (macOS only)"
 	@echo "make timezone      - set system timezone to Asia/Singapore"
 	@echo "make tools         - install missing required tools (vim curl) plus upstream fzf/rg/bat/delta + source-built tmux into ~/.local"
 	@echo "make optional      - install missing optional tools (git make docker python3 unzip) + upstream Go/bun + nvm with node 24 (npm included) + tldr via pipx + Karabiner-Elements and Ghostty on macOS"
@@ -19,6 +20,9 @@ all: install
 
 install:
 	@./install.sh all
+
+homebrew:
+	@./install.sh homebrew
 
 timezone:
 	@./install.sh timezone
