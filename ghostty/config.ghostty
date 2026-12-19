@@ -1,0 +1,33 @@
+# theme = iTerm2 Dark Background
+# theme = GitHub Dark Default
+theme = 12-bit Rainbow
+
+clipboard-paste-protection = false
+clipboard-read = allow
+copy-on-select = clipboard
+
+shell-integration-features = no-cursor,ssh-env
+
+cursor-style = block
+cursor-style-blink = true
+font-family = Fira Code
+font-style = Retina
+font-style-italic = Retina
+font-style-bold = false
+font-synthetic-style = no-bold,no-bold-italic
+font-size = 15
+# adjust-cell-height = 8%
+adjust-cell-width = -10%
+
+# ── macOS-specific ──
+macos-titlebar-style = tabs
+macos-titlebar-proxy-icon = hidden
+
+window-colorspace = display-p3
+window-new-tab-position = end
+
+keybind = cmd+[=previous_tab
+keybind = cmd+]=next_tab
+keybind = ctrl+bracket_left=text:\x1b
+
+mouse-hide-while-typing = true

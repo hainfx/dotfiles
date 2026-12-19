@@ -9,6 +9,8 @@
 #   ./install.sh link         # create symlinks and source the per-shell .workrc files
 #   ./install.sh vim-plugins  # install vim-plug and the plugins declared in vim/.vimrc
 #   ./install.sh tmux-plugins # install tmux plugins only
+#   ./install.sh karabiner    # install Karabiner-Elements via Homebrew cask (macOS only)
+#   ./install.sh ghostty      # install Ghostty via Homebrew cask (macOS only)
 
 set -euo pipefail
 
@@ -802,6 +804,8 @@ step_optional() {
   step_node
   step_npm
   step_bun
+  step_karabiner || warn "optional tool karabiner-elements failed to install, continuing"
+  step_ghostty || warn "optional tool ghostty failed to install, continuing"
 }
 
 # ---------- Step 2a: tldr via pipx ----------
@@ -1112,6 +1116,53 @@ bun_baseline_suffix() {
   echo "-baseline"
 }
 
+# ---------- Step 2g: Karabiner-Elements (macOS only) ----------
+# macOS keyboard remapper, installed as a Homebrew cask. On Linux it is a no-op;
+# step_link links its config directory on macOS only.
+step_karabiner() {
+  local os; os="$(detect_os)" || return 1
+  if [[ "$os" != "macos" ]]; then
+    log "✓ karabiner-elements is macOS-only, skipping"
+    return 0
+  fi
+  # Check the app bundle rather than `brew list`: Karabiner self-updates, so brew's recorded cask version can lag behind
+  if [[ -d "/Applications/Karabiner-Elements.app" ]]; then
+    log "✓ karabiner-elements already installed (/Applications/Karabiner-Elements.app)"
+    return 0
+  fi
+  command -v brew >/dev/null 2>&1 || { warn "Homebrew not found. Install from https://brew.sh"; return 1; }
+  log "installing karabiner-elements via Homebrew cask…"
+  # Same as install_pkg's macOS branch: pipe `yes` to auto-answer Homebrew's upgrade prompt.
+  # This cask's pkg installer needs admin rights; sudo reads the password from the terminal.
+  { yes 2>/dev/null || true; } | NONINTERACTIVE=1 brew install --cask karabiner-elements || {
+    warn "karabiner-elements cask install failed"
+    return 1
+  }
+  log "✓ installed karabiner-elements"
+}
+
+# ---------- Step 2h: Ghostty (macOS only) ----------
+# Terminal emulator, installed as a Homebrew cask. No-op on Linux; step_link links its config directory on macOS only.
+step_ghostty() {
+  local os; os="$(detect_os)" || return 1
+  if [[ "$os" != "macos" ]]; then
+    log "✓ ghostty is macOS-only, skipping"
+    return 0
+  fi
+  # Check the app bundle rather than `brew list`: this cask self-updates, so brew's recorded version can lag behind
+  if [[ -d "/Applications/Ghostty.app" ]]; then
+    log "✓ ghostty already installed (/Applications/Ghostty.app)"
+    return 0
+  fi
+  command -v brew >/dev/null 2>&1 || { warn "Homebrew not found. Install from https://brew.sh"; return 1; }
+  log "installing ghostty via Homebrew cask…"
+  { yes 2>/dev/null || true; } | NONINTERACTIVE=1 brew install --cask ghostty || {
+    warn "ghostty cask install failed"
+    return 1
+  }
+  log "✓ installed ghostty"
+}
+
 # ---------- Step 3: symlinks ----------
 # $1 source file (inside the repo), $2 target path (under $HOME).
 link_file() {
@@ -1133,9 +1184,50 @@ link_file() {
   log "✓ linked $dst -> $src"
 }
 
+# Symlink all of $HOME/.config/<name> to the same-named directory in the repo.
+# Directory-level rather than file-level: apps save config via tmp + rename, which
+# replaces a file-level symlink with a regular file; a rename inside the symlinked
+# target directory is unaffected.
+link_config_dir() {
+  local name="$1" src="$DOTFILES_DIR/$1" dst="$HOME/.config/$1"
+  [[ -d "$src" ]] || die "$name config directory not found: $src"
+  mkdir -p "$HOME/.config"
+  if [[ -L "$dst" ]]; then
+    local cur; cur="$(readlink "$dst")"
+    if [[ "$cur" == "$src" ]]; then
+      log "✓ $dst -> $src (already linked)"
+      return
+    fi
+    warn "$dst is a symlink to $cur, replacing"
+    rm -f "$dst"
+  elif [[ -e "$dst" ]]; then
+    local backup="${dst}.backup.$(uname -s | tr '[:upper:]' '[:lower:]').$$"
+    warn "$dst exists, backing up to $backup"
+    mv "$dst" "$backup"
+  fi
+  ln -s "$src" "$dst"
+  log "✓ linked $dst -> $src"
+}
+
+# Karabiner's generated automatic_backups/ lands inside the repo; gitignored.
+link_karabiner() {
+  link_config_dir karabiner
+}
+
+# Ghostty's auto/theme.ghostty is written by the theme picker, so link the whole directory too.
+link_ghostty() {
+  link_config_dir ghostty
+}
+
 step_link() {
   link_file "$DOTFILES_DIR/tmux/.tmux.conf" "$HOME/.tmux.conf"
   link_file "$DOTFILES_DIR/vim/.vimrc"      "$HOME/.vimrc"
+  if [[ "$(detect_os)" == "macos" ]]; then
+    link_karabiner
+    link_ghostty
+  else
+    log "✓ karabiner and ghostty configs are macOS-only, skipping"
+  fi
   link_workrc bash "$HOME/.bashrc"
   # zsh is macOS's default shell but often has no ~/.zshrc yet, so create one
   # when zsh is actually installed rather than requiring the file up front.
@@ -1394,8 +1486,10 @@ main() {
     link)         step_link ;;
     vim-plugins)  step_vim_plugins ;;
     tmux-plugins) step_tmux_plugins ;;
+    karabiner)    step_karabiner ;;
+    ghostty)      step_ghostty ;;
     -h|--help|help)
-      sed -n '2,12p' "$0"
+      sed -n '2,13p' "$0"
       ;;
     *) die "unknown command: $cmd (see --help)" ;;
   esac

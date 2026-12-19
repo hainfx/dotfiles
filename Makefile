@@ -1,16 +1,18 @@
 SHELL := /bin/bash
 
-.PHONY: all install timezone tools optional link vim-plugins tmux-plugins clean help
+.PHONY: all install timezone tools optional link vim-plugins tmux-plugins karabiner ghostty clean help
 
 help:
 	@echo "make all           - alias for 'make install'"
 	@echo "make install       - full setup: timezone + required tools + optional tools + link + vim/tmux plugins"
 	@echo "make timezone      - set system timezone to Asia/Singapore"
 	@echo "make tools         - install missing required tools (vim curl) plus upstream fzf/rg/bat/delta + source-built tmux into ~/.local"
-	@echo "make optional      - install missing optional tools (git make docker python3 unzip) + upstream Go/bun + nvm with node 24 (npm included) + tldr via pipx"
-	@echo "make link          - symlink .tmux.conf/.vimrc into \$$HOME and source bash|zsh/.workrc from ~/.bashrc|~/.zshrc"
+	@echo "make optional      - install missing optional tools (git make docker python3 unzip) + upstream Go/bun + nvm with node 24 (npm included) + tldr via pipx + Karabiner-Elements and Ghostty on macOS"
+	@echo "make link          - symlink .tmux.conf/.vimrc/.config/karabiner/.config/ghostty into \$$HOME and source bash|zsh/.workrc from ~/.bashrc|~/.zshrc"
 	@echo "make vim-plugins   - install vim-plug and the plugins declared in vim/.vimrc"
 	@echo "make tmux-plugins  - install TPM and tmux plugins"
+	@echo "make karabiner     - install Karabiner-Elements via Homebrew cask (macOS only)"
+	@echo "make ghostty       - install Ghostty via Homebrew cask (macOS only)"
 	@echo "make clean         - remove symlinks, TPM, vim-plug, and the bashrc source block"
 
 all: install
@@ -36,8 +38,14 @@ vim-plugins:
 tmux-plugins:
 	@./install.sh tmux-plugins
 
+karabiner:
+	@./install.sh karabiner
+
+ghostty:
+	@./install.sh ghostty
+
 clean:
-	@for f in $$HOME/.tmux.conf $$HOME/.vimrc; do \
+	@for f in $$HOME/.tmux.conf $$HOME/.vimrc $$HOME/.config/karabiner $$HOME/.config/ghostty; do \
 	  if [ -L "$$f" ]; then echo "removing symlink $$f"; rm -f "$$f"; fi; \
 	done
 	@if [ -d "$$HOME/.tmux/plugins/tpm" ]; then \

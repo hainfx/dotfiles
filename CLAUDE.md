@@ -14,9 +14,11 @@ A personal dotfiles repo with a single-file installer. It targets three platform
 make install        # full flow: timezone + tools + optional + link + tmux-plugins
 make timezone       # set system timezone to Asia/Singapore
 make tools          # required tools only (vim tmux fzf curl)
-make optional       # optional tools (git make docker python3 unzip) + upstream Go/bun + nvm with node 24 + tldr via pipx
+make optional       # optional tools (git make docker python3 unzip) + upstream Go/bun + nvm with node 24 + tldr via pipx + Karabiner-Elements and Ghostty on macOS
 make link           # symlinks + rc-file blocks; the target to run after editing dotfiles
 make tmux-plugins   # clone TPM and install tmux plugins
+make karabiner      # install Karabiner-Elements via Homebrew cask (macOS only)
+make ghostty        # install Ghostty via Homebrew cask (macOS only)
 make clean          # remove symlinks, TPM, and all rc-file blocks
 ./install.sh <step> # same steps, callable directly
 ```
@@ -35,7 +37,7 @@ Adding a tool means appending to `REQUIRED_TOOLS` or `OPTIONAL_TOOLS` and, only 
 
 Two details there are load-bearing. **Every nvm call goes through `with_nvm`**, which sources `nvm.sh` in a subshell with `set +u +e` — nvm is a shell function, not a binary, and `nvm.sh` reads unset variables, so it cannot be sourced under the script's `set -euo pipefail`. And **`step_npm` asks nvm before it asks `$PATH`**: npm ships inside the node nvm just installed, but that node is not on `$PATH` until a *new* shell reads the nvm init block, so a PATH-only check would declare npm missing and install a redundant distro `npm` (which drags in the distro's old nodejs). `npm` stays out of `OPTIONAL_TOOLS` for the same reason — that list is installed before `step_node` runs.
 
-**Marker-block editing of `$HOME` rc files** is the core idempotency mechanism. `step_link` never copies files — it symlinks `tmux/.tmux.conf` and `vim/.vimrc` into `$HOME`, and appends *sourcing* lines for `bash/.workrc` / `zsh/.workrc`, so repo edits take effect without re-running the installer. Three separate block writers each own a marker pair:
+**Marker-block editing of `$HOME` rc files** is the core idempotency mechanism. `step_link` never copies files — it symlinks `tmux/.tmux.conf` and `vim/.vimrc` into `$HOME`, and appends *sourcing* lines for `bash/.workrc` / `zsh/.workrc`, so repo edits take effect without re-running the installer. On macOS it also links the whole `~/.config/karabiner` directory to `karabiner/` (not just `karabiner.json`: Karabiner writes via `.tmp` + rename, which replaces a file-level symlink with a regular file). Karabiner's generated `automatic_backups/` lands inside the repo and is gitignored. `~/.config/ghostty` is likewise a directory-level symlink to `ghostty/` (Ghostty writes `auto/theme.ghostty` when a theme is picked); both go through `link_config_dir`. Three separate block writers each own a marker pair:
 
 | Writer | Marker | Targets |
 |---|---|---|
